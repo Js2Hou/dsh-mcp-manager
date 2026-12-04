@@ -268,7 +268,7 @@ dsh plugin --profile web add @js2hou/dsh-mcp-manager
 
 | 字段 | 说明 |
 |---|---|
-| `patchFile` | 要编辑的用户补丁层绝对路径。默认为当前运行 profile 的补丁层（`$DSH_HOME/profiles/<profile>/cordis.patch.yml`；自动识别 `DSH_PROFILE`、DSH Desktop 的 `DSH_USER_AGENT_SUFFIX` 或现有 profile 目录，识别不到时回退 `web`）。 |
+| `patchFile` | 要编辑的用户补丁层绝对路径。默认为当前运行 profile 的补丁层（`$DSH_HOME/profiles/<profile>/cordis.patch.yml`；自动识别 `DSH_PROFILE`、DSH Desktop 的 `DSH_USER_AGENT_SUFFIX` 或现有 profile 目录，识别不到时回退 `web`）。新建条目写入该层；已有条目（启用/停用、编辑、删除）会写回**声明它的那一层**——包括 home 层 `$DSH_HOME/cordis.patch.yml`，因为 loader 在 profile 层之后应用 home 层，写进 profile 层的覆盖行会被忽略。 |
 
 ## 🏗️ 架构
 

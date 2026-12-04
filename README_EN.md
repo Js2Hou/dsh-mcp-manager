@@ -268,7 +268,7 @@ The plugin's loader row accepts one optional field:
 
 | Field | Description |
 |---|---|
-| `patchFile` | Absolute path of the user patch layer to edit. Defaults to the running profile's layer (`$DSH_HOME/profiles/<profile>/cordis.patch.yml`), detected from `DSH_PROFILE`, DSH Desktop's `DSH_USER_AGENT_SUFFIX`, or the profile directories that exist; falls back to `web`. |
+| `patchFile` | Absolute path of the user patch layer to edit. Defaults to the running profile's layer (`$DSH_HOME/profiles/<profile>/cordis.patch.yml`), detected from `DSH_PROFILE`, DSH Desktop's `DSH_USER_AGENT_SUFFIX`, or the profile directories that exist; falls back to `web`. New entries are written there; existing ones (enable/disable, edit, delete) are written back to the layer that **declares** them — including the home layer `$DSH_HOME/cordis.patch.yml`, because the loader applies the home layer after the profile layer and would discard an override written to the profile layer. |
 
 ## 🏗️ Architecture
 

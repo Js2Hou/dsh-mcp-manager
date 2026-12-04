@@ -95,6 +95,56 @@ export function resolvePatchPath(configured?: string): string {
   return join(home, 'profiles', detectProfileName(home), 'cordis.patch.yml')
 }
 
+/**
+ * Absolute path of the home-level user patch layer.
+ *
+ * The harness composes the home layer after the profile layer, so a row that
+ * declares an entry here wins over the profile layer. Entries created by older
+ * versions of this plugin (or by hand, before the profile layer existed) live
+ * here, which is why the manager has to look beyond the profile file.
+ */
+export function resolveHomePatchPath(): string {
+  return join(resolveDshHome(), 'cordis.patch.yml')
+}
+
+/**
+ * Patch layers that may declare MCP entries, highest priority first: the home
+ * layer is applied last, so it is searched before the profile layer. The
+ * profile layer stays the write target for new entries and for overrides of
+ * bundle-defined entries.
+ */
+export function patchLayerFiles(primary: string): string[] {
+  const home = resolveHomePatchPath()
+  return home === primary ? [primary] : [home, primary]
+}
+
+/** Whether a row is a full entry definition rather than a bare override. */
+function declaresEntry(rows: PatchRow[], id: string): boolean {
+  return rows.some((row) => {
+    if (Array.isArray(row.insert) && row.insert.some((item) => item['id'] === id)) return true
+    return row.id === id && row.config !== undefined
+  })
+}
+
+/**
+ * File that owns an entry id: the layer that declares it (an insert item or a
+ * row carrying a config), else the layer that merely mentions it (a bare
+ * `{id, name, disabled}` override), else the primary layer, which is where new
+ * overrides are appended.
+ *
+ * Editing the declaring layer is what makes the panel work for entries that
+ * live in the home layer: an override appended to the profile layer is
+ * discarded by the loader because the home layer is applied afterwards.
+ */
+export function resolveEntryFile(layers: string[], id: string): string {
+  const loaded = layers.map((file) => ({ file, rows: readPatchList(file) }))
+  const declared = loaded.find(({ rows }) => declaresEntry(rows, id))
+  if (declared !== undefined) return declared.file
+  const mentioned = loaded.find(({ rows }) => patchHasId(rows, id))
+  if (mentioned !== undefined) return mentioned.file
+  return layers[layers.length - 1] ?? ''
+}
+
 /** Best-effort name of the profile this host was launched for. */
 function detectProfileName(home: string): string {
   const explicit = process.env['DSH_PROFILE']?.trim()
