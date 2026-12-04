@@ -7,8 +7,10 @@
  *    servers are installed, enabled, and their current lifecycle/connection
  *    status, including how many `mcp__<serverName>__*` tools are registered);
  *  - adds / removes / enables / disables / edits MCP servers by editing the
- *    web profile's `cordis.patch.yml` (the harness HMR watcher hot-reloads
- *    the tree, so changes apply live without a restart);
+ *    patch layer that declares them — the running profile's `cordis.patch.yml`
+ *    by default, or the home layer (`$DSH_HOME/cordis.patch.yml`) when an entry
+ *    lives there. The harness HMR watcher hot-reloads the tree, so changes
+ *    apply live without a restart;
  *  - runs an independent live connectivity probe per server on demand.
  *
  * The browser half talks to this host half over a loopback-only Connection RPC
@@ -31,8 +33,10 @@ import {
   addMcpRow,
   editPatchList,
   isUserManaged,
+  patchLayerFiles,
   readPatchList,
   removeMcpRow,
+  resolveEntryFile,
   resolvePatchPath,
   setMcpEnabled,
   updateMcpConfig,
@@ -51,6 +55,7 @@ export const inject = ['connection', 'loader', 'tools']
 // Re-exported for the config-interpolation unit tests (`test/`); the harness
 // only consumes `name` / `inject` / `apply`.
 export { interpolateConfig, isJsExpr }
+export { patchLayerFiles, resolveEntryFile } from './patch.ts'
 
 /** Raw row config — every field defaults in code. */
 export interface McpManagerRowConfig {
@@ -83,6 +88,9 @@ interface PatchInfo {
  */
 export function apply(ctx: Context, rawConfig?: McpManagerRowConfig): void {
   const patchFile = resolvePatchPath(rawConfig?.patchFile)
+  // Entries may also be declared in the home layer, which the loader applies
+  // after the profile layer; mutations must follow the declaring layer.
+  const patchLayers = patchLayerFiles(patchFile)
   const logger = ctx.logger('mcp-manager')
 
   // The browser half reaches this half through the shared `/api` carrier's
@@ -107,7 +115,7 @@ export function apply(ctx: Context, rawConfig?: McpManagerRowConfig): void {
           let result: RpcResult<unknown>
           try {
             result = typeof action === 'string'
-              ? await dispatch(ctx, patchFile, action as McpEndpoint, envelope.data)
+              ? await dispatch(ctx, patchFile, patchLayers, action as McpEndpoint, envelope.data)
               : fail('unknown-endpoint', 'Missing action')
           } catch (error) {
             result = fail('internal', error instanceof Error ? error.message : String(error))
@@ -151,13 +159,16 @@ async function readClientRequest(request: Request): Promise<ClientRequestEnvelop
 async function dispatch(
   ctx: Context,
   patchFile: string,
+  patchLayers: string[],
   endpoint: McpEndpoint,
   payload: unknown,
 ): Promise<RpcResult<unknown>> {
   switch (endpoint) {
     case 'list': {
-      const rows = readPatchList(patchFile)
-      const servers: McpServerInfo[] = listMcpServers(ctx, (id) => isUserManaged(rows, id))
+      const rowsByLayer = patchLayers.map((file) => readPatchList(file))
+      const servers: McpServerInfo[] = listMcpServers(ctx, (id) =>
+        rowsByLayer.some((rows) => isUserManaged(rows, id)),
+      )
       return ok({ servers })
     }
     case 'patchInfo': {
@@ -183,12 +194,14 @@ async function dispatch(
     }
     case 'remove': {
       const { id } = payload as { id: string }
-      editPatchList(patchFile, (rows) => removeMcpRow(rows, id))
+      const target = resolveEntryFile(patchLayers, id)
+      editPatchList(target, (rows) => removeMcpRow(rows, id))
       return ok({ removed: id })
     }
     case 'setEnabled': {
       const { id, enabled } = payload as { id: string; enabled: boolean }
-      editPatchList(patchFile, (rows) => setMcpEnabled(rows, id, enabled === true))
+      const target = resolveEntryFile(patchLayers, id)
+      editPatchList(target, (rows) => setMcpEnabled(rows, id, enabled === true))
       return ok({ id, enabled: enabled === true })
     }
     case 'update': {
@@ -203,7 +216,8 @@ async function dispatch(
           `serverName "${config.serverName}" is already used by another MCP server`,
         )
       }
-      editPatchList(patchFile, (rows) => updateMcpConfig(rows, id, config))
+      const target = resolveEntryFile(patchLayers, id)
+      editPatchList(target, (rows) => updateMcpConfig(rows, id, config))
       return ok({ updated: id })
     }
     case 'probe': {
