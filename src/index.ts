@@ -105,27 +105,33 @@ export function apply(ctx: Context, rawConfig?: McpManagerRowConfig): void {
   // authentication, so the channel stays loopback-equivalent.
   ctx.inject(['connection'], (rpcCtx) => {
     rpcCtx.effect(() => {
-      const dispose = rpcCtx.connection.fetch.register({
-        path: `${RPC_CHANNEL}/${RPC_ENDPOINT_PREFIX}`,
-        methods: ['POST'],
-        fetch: async (request: Request): Promise<Response> => {
-          const envelope = await readClientRequest(request)
-          if (envelope === undefined) {
-            return new Response('invalid client-request envelope', { status: 400 })
-          }
-          const action = envelope.action
-          let result: RpcResult<unknown>
-          try {
-            result = typeof action === 'string'
-              ? await dispatch(ctx, patchFile, patchLayers, action as McpEndpoint, envelope.data)
-              : fail('unknown-endpoint', 'Missing action')
-          } catch (error) {
-            result = fail('internal', error instanceof Error ? error.message : String(error))
-          }
-          return Response.json({ type: 'server-response', rpcId: envelope.rpcId, result })
-        },
-      })
-      return () => { void dispose() }
+      try {
+        const dispose = rpcCtx.connection.fetch.register({
+          path: `${RPC_CHANNEL}/${RPC_ENDPOINT_PREFIX}`,
+          methods: ['POST'],
+          fetch: async (request: Request): Promise<Response> => {
+            const envelope = await readClientRequest(request)
+            if (envelope === undefined) {
+              return new Response('invalid client-request envelope', { status: 400 })
+            }
+            const action = envelope.action
+            let result: RpcResult<unknown>
+            try {
+              result = typeof action === 'string'
+                ? await dispatch(ctx, patchFile, patchLayers, action as McpEndpoint, envelope.data)
+                : fail('unknown-endpoint', 'Missing action')
+            } catch (error) {
+              result = fail('internal', error instanceof Error ? error.message : String(error))
+            }
+            return Response.json({ type: 'server-response', rpcId: envelope.rpcId, result })
+          },
+        })
+        return () => { void dispose() }
+      } catch (error) {
+        // Keep the plugin loaded, but surface why the browser half would 404.
+        logger.warn('fetch route registration failed: %s', error instanceof Error ? error.message : String(error))
+        return () => { /* nothing to dispose */ }
+      }
     }, 'mcp-manager: rpc channel')
   })
 

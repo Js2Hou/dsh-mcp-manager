@@ -155,6 +155,21 @@ function detectProfileName(home: string): string {
   const fromSuffix = suffix?.match(/^dsh-profile\/([A-Za-z0-9._-]+)$/)?.[1]
   if (fromSuffix !== undefined) return fromSuffix
 
+  // DSH Desktop launches the host with the resolved profile directory as a
+  // positional argument (`dsh-desktop-host/lib/index.js <runtimeDir>
+  // <projectDir> …`) and does not always set DSH_PROFILE, so the active
+  // profile name shows up in argv as `…/profiles/<name>`.
+  for (const arg of process.argv) {
+    const fromPath = /[\\/]profiles[\\/]([A-Za-z0-9._-]+)(?:[\\/]|$)/.exec(arg)?.[1]
+    if (fromPath !== undefined) return fromPath
+  }
+  // CLI launches name the profile explicitly (`dsh --profile <name> …`).
+  const flagAt = process.argv.indexOf('--profile')
+  if (flagAt !== -1) {
+    const flagged = process.argv[flagAt + 1]?.trim()
+    if (flagged !== undefined && flagged !== '') return flagged
+  }
+
   // No env hint (e.g. `dsh web` started directly): use the profiles that exist.
   try {
     const names = readdirSync(join(home, 'profiles'), { withFileTypes: true })
