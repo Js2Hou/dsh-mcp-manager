@@ -79,6 +79,28 @@ export interface McpServerInfo extends McpServerConfig {
   userManaged: boolean
 }
 
+/** Serialized `!!js` expression node as stored in a patch layer. */
+export interface McpJsExprNode {
+  __jsExpr: string
+}
+
+/** A patch-layer config value: literal string or a serialized expression node. */
+export type McpStoredValue = string | McpJsExprNode
+
+/**
+ * Config in patch-layer (stored) form. String fields may carry `!!js`
+ * expression nodes; the settings form never sees this shape — it receives the
+ * panel projection where expressions are `!!js <expression>` text.
+ */
+export interface McpStoredConfig extends Omit<McpServerConfig, 'url' | 'command' | 'cwd' | 'args' | 'env' | 'headers'> {
+  url?: McpStoredValue
+  command?: McpStoredValue
+  cwd?: McpStoredValue
+  args?: McpStoredValue[]
+  env?: Record<string, McpStoredValue>
+  headers?: Record<string, McpStoredValue>
+}
+
 /** Live connectivity probe result. */
 export interface McpProbeResult {
   ok: boolean

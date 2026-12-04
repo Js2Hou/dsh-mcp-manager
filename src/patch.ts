@@ -19,7 +19,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import * as yaml from 'js-yaml'
-import type { McpServerConfig } from './shared.ts'
+import type { McpStoredConfig } from './shared.ts'
 
 /**
  * Mirrors `isJsExpr` from @deepseek-ai/cordis-plugin-loader (the harness's own
@@ -226,7 +226,7 @@ function locate(rows: PatchRow[], id: string): Location {
  * Append a new MCP server as an id-less insert row (the only patch form that
  * creates brand-new entries in the composed tree).
  */
-export function addMcpRow(rows: PatchRow[], id: string, config: McpServerConfig): PatchRow[] {
+export function addMcpRow(rows: PatchRow[], id: string, config: McpStoredConfig): PatchRow[] {
   return [
     ...rows,
     { insert: [{ id, name: '@deepseek-ai/dsh-mcp-client', config }] },
@@ -294,7 +294,7 @@ export function setMcpEnabled(
 export function updateMcpConfig(
   rows: PatchRow[],
   id: string,
-  config: McpServerConfig,
+  config: McpStoredConfig,
 ): PatchRow[] {
   const found = locate(rows, id)
   if (found === undefined) {

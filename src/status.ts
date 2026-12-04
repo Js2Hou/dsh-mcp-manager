@@ -16,7 +16,7 @@ import type { Context } from '@deepseek-ai/cordis'
 // declaration merges into the program (runtime never imports these packages).
 import type {} from '@deepseek-ai/dsh-tools'
 import type {} from '@deepseek-ai/cordis-plugin-loader'
-import { interpolateConfig, isJsExpr } from './interpolate.ts'
+import { isJsExpr, toPanelConfig } from './jsexpr.ts'
 import {
   MCP_CLIENT_PACKAGE,
   type FiberPhase,
@@ -54,32 +54,16 @@ const FIBER_PHASE: Record<number, FiberPhase> = {
   [FIBER_STATE.UNLOADING]: 'unloading',
 }
 
-/** Normalize a raw mcp-client row config into the shared shape. */
+/** Normalize a raw mcp-client row config into the panel-facing shape. */
 export function toServerConfig(raw: unknown): McpServerConfig {
-  const cfg = (raw ?? {}) as Record<string, unknown>
-  return {
-    serverName: typeof cfg['serverName'] === 'string' ? cfg['serverName'] : '',
-    transport: cfg['transport'] === 'stdio' ? 'stdio' : 'streamable-http',
-    url: typeof cfg['url'] === 'string' ? cfg['url'] : undefined,
-    command: typeof cfg['command'] === 'string' ? cfg['command'] : undefined,
-    args: Array.isArray(cfg['args']) ? (cfg['args'] as string[]) : undefined,
-    env: isRecord(cfg['env']) ? (cfg['env'] as Record<string, string>) : undefined,
-    cwd: typeof cfg['cwd'] === 'string' ? cfg['cwd'] : undefined,
-    headers: isRecord(cfg['headers']) ? (cfg['headers'] as Record<string, string>) : undefined,
-    toolCallTimeoutMs: typeof cfg['toolCallTimeoutMs'] === 'number'
-      ? cfg['toolCallTimeoutMs']
-      : undefined,
-    failOnStartupError: typeof cfg['failOnStartupError'] === 'boolean'
-      ? cfg['failOnStartupError']
-      : undefined,
-    reconnect: isRecord(cfg['reconnect']) ? cfg['reconnect'] as McpServerConfig['reconnect'] : undefined,
-  }
+  // `toPanelConfig` renders `!!js` expression nodes as the `!!js <expr>` text
+  // the patch file already uses, so the form round-trips expressions instead
+  // of showing their evaluated values or `[object Object]`.
+  return toPanelConfig(raw)
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  // A `!!js` expression node is an object but not a usable record: exclude it
-  // so a node that survived interpolation (e.g. a throwing expression) never
-  // reaches the MCP SDK as a value.
+  // A `!!js` expression node is an object but not a usable record.
   return typeof value === 'object' && value !== null && !Array.isArray(value) && !isJsExpr(value)
 }
 
@@ -100,9 +84,10 @@ export function listMcpServers(ctx: Context, userManaged: (id: string) => boolea
   for (const entry of ctx.loader.entries()) {
     if (entry.options.group) continue
     if (entry.options.name !== MCP_CLIENT_PACKAGE) continue
-    // `entry.options.config` is the raw, pre-interpolation tree: interpolate
-    // first so the panel shows the values the plugin actually runs with.
-    const config = toServerConfig(interpolateConfig(ctx, entry.options.config ?? {}))
+    // Show the authored values: expression nodes become `!!js <expr>` text so
+    // a form save can write them back unchanged (the probe interpolates the
+    // stored config separately).
+    const config = toServerConfig(entry.options.config ?? {})
     const phase = entry.fiber === undefined ? null : FIBER_PHASE[entry.fiber.state] ?? null
     const id = normalizeEntryId(entry.id)
     servers.push({

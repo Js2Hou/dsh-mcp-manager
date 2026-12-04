@@ -5,10 +5,11 @@
  * (`entry.options.config`): YAML `!!js` scalars stay serialized as
  * `{ __jsExpr: "<expression>" }` nodes. The loader only interpolates the config
  * it hands to the plugin at runtime — it never writes the evaluated values
- * back. Anything reading `entry.options.config` (the connection probe, the
- * panel's server list) must therefore interpolate it first, or it will pass
- * `{ __jsExpr }` objects to the MCP SDK (which stringifies them to
- * `[object Object]`, producing misleading auth errors).
+ * back. Anything that *connects* with that config (the connection probe) must
+ * therefore interpolate it first, or it will pass `{ __jsExpr }` objects to the
+ * MCP SDK (which stringifies them to `[object Object]`, producing misleading
+ * auth errors). The settings panel renders the authored `!!js <expr>` text
+ * instead (see `jsexpr.ts`) so a form save round-trips expressions unchanged.
  *
  * Mirrors `interpolate` / `evaluate` from `@deepseek-ai/cordis-plugin-loader`
  * (the harness evaluates expressions against the loader context scope with a
@@ -19,11 +20,7 @@
  * @module dsh-mcp-manager/interpolate
  */
 import type { Context } from '@deepseek-ai/cordis'
-
-/** Whether a value is a serialized loader `!!js` expression node. */
-export function isJsExpr(value: unknown): value is { __jsExpr: string } {
-  return typeof value === 'object' && value !== null && '__jsExpr' in value
-}
+import { isJsExpr } from './jsexpr.ts'
 
 /**
  * Evaluate one `!!js` expression against the loader context scope.

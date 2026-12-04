@@ -27,7 +27,8 @@ import { existsSync } from 'node:fs'
 import type { Context } from '@deepseek-ai/cordis'
 // Type-only: loads the `Context { connection }` declaration merge into the program.
 import type {} from '@deepseek-ai/dsh-client-connection'
-import { interpolateConfig, isJsExpr } from './interpolate.ts'
+import { interpolateConfig } from './interpolate.ts'
+import { isJsExpr, toStoredConfig } from './jsexpr.ts'
 import { RPC_CHANNEL, RPC_ENDPOINT_PREFIX, type McpServerInfo } from './shared.ts'
 import {
   addMcpRow,
@@ -55,6 +56,7 @@ export const inject = ['connection', 'loader', 'tools']
 // Re-exported for the config-interpolation unit tests (`test/`); the harness
 // only consumes `name` / `inject` / `apply`.
 export { interpolateConfig, isJsExpr }
+export { parseJsExprText, renderJsExpr, toPanelConfig, toStoredConfig } from './jsexpr.ts'
 export { patchLayerFiles, resolveEntryFile } from './patch.ts'
 
 /** Raw row config — every field defaults in code. */
@@ -189,7 +191,10 @@ async function dispatch(
           `serverName "${config.serverName}" is already used by another MCP server`,
         )
       }
-      editPatchList(patchFile, (rows) => addMcpRow(rows, id, config))
+      // The form round-trips `!!js <expr>` text; restore expression nodes
+      // before persisting so a save never overwrites an expression with its
+      // evaluated value.
+      editPatchList(patchFile, (rows) => addMcpRow(rows, id, toStoredConfig(config)))
       return ok({ added: id })
     }
     case 'remove': {
@@ -217,7 +222,7 @@ async function dispatch(
         )
       }
       const target = resolveEntryFile(patchLayers, id)
-      editPatchList(target, (rows) => updateMcpConfig(rows, id, config))
+      editPatchList(target, (rows) => updateMcpConfig(rows, id, toStoredConfig(config)))
       return ok({ updated: id })
     }
     case 'probe': {
