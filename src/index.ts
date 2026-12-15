@@ -106,9 +106,15 @@ export function apply(ctx: Context, rawConfig?: McpManagerRowConfig): void {
   ctx.inject(['connection'], (rpcCtx) => {
     rpcCtx.effect(() => {
       try {
-        const dispose = rpcCtx.connection.fetch.register({
+        // `requestBody` is required on DSH >= 0.3.0: without an explicit body
+        // mode the carrier's HTTP bridge skips reading the request body, so
+        // `request.json()` yields nothing and every RPC returns 400. The cast
+        // keeps this literal compiling against earlier DSH builds whose
+        // `ConnectionFetchRoute` type does not yet declare the field.
+        const route = {
           path: `${RPC_CHANNEL}/${RPC_ENDPOINT_PREFIX}`,
           methods: ['POST'],
+          requestBody: 'buffered',
           fetch: async (request: Request): Promise<Response> => {
             const envelope = await readClientRequest(request)
             if (envelope === undefined) {
@@ -125,7 +131,8 @@ export function apply(ctx: Context, rawConfig?: McpManagerRowConfig): void {
             }
             return Response.json({ type: 'server-response', rpcId: envelope.rpcId, result })
           },
-        })
+        } as unknown as Parameters<typeof rpcCtx.connection.fetch.register>[0]
+        const dispose = rpcCtx.connection.fetch.register(route)
         return () => { void dispose() }
       } catch (error) {
         // Keep the plugin loaded, but surface why the browser half would 404.
