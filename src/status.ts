@@ -72,8 +72,32 @@ export function countServerTools(ctx: Context, serverName: string): number {
   if (serverName === '') return 0
   const prefix = `mcp__${serverName}__`
   let count = 0
-  for (const schema of ctx.tools.schemas()) {
-    if (schema.name.startsWith(prefix)) count += 1
+  // DSH >= 0.3.0 exposes tools via `ctx.tools.getAll()` (returning
+  // `ToolDefinition[]`); earlier builds expose `ctx.tools.schemas()`. Probe the
+  // newer API first and fall back to the legacy one so the plugin keeps working
+  // across versions. Both shapes carry a `.name` field, so the loop is shared.
+  // The cast to an untyped record keeps the source compiling against either
+  // DSH version's `dsh-tools` type declaration, where only one of the two
+  // methods exists.
+  const tools = ctx.tools as unknown as {
+    getAll?: () => readonly { name: string }[] | undefined
+    schemas?: () => readonly { name: string }[] | undefined
+  }
+  let definitions: readonly { name: string }[] | undefined
+  try {
+    definitions = tools.getAll?.()
+  } catch {
+    definitions = undefined
+  }
+  if (definitions === undefined) {
+    try {
+      definitions = tools.schemas?.()
+    } catch {
+      definitions = undefined
+    }
+  }
+  for (const def of definitions ?? []) {
+    if (def.name.startsWith(prefix)) count += 1
   }
   return count
 }
